@@ -18,7 +18,7 @@
     --paper:#EAF0EE; --paper-line:#D7E2DE; --line:#C9D6D2;
     --ink:#1C2B27; --ink-soft:#6B7D77; --ink-faint:#8FA19B;
     --margin-red:#A63D2F; --gold:#C99A2E; --card:#F5F8F6;
-    --cell:34px; --namecol:152px;
+    --cell:34px; --namecol:190px;
   }
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;}
@@ -69,7 +69,7 @@
   .habit-row{display:flex;border-bottom:1px solid #DCE5E2;}
   .name-cell{width:var(--namecol);flex:0 0 var(--namecol);position:sticky;left:0;z-index:2;background:var(--card);border-right:1.5px solid var(--ink);padding:8px 8px 8px 10px;display:flex;flex-direction:column;justify-content:center;gap:3px;}
   .name-top{display:flex;align-items:center;justify-content:space-between;gap:4px;}
-  .name-text{font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .name-text{font-size:12.5px;font-weight:600;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;line-height:1.25;}
   .icon-btn{border:none;background:transparent;color:var(--line);flex:0 0 auto;padding:2px;border-radius:4px;display:flex;}
   .meta-row{display:flex;align-items:center;gap:8px;font-size:9.5px;color:var(--ink-soft);}
   .streak{display:flex;align-items:center;gap:2px;color:var(--ink-faint);}
@@ -156,7 +156,7 @@ try{
 const TR_MONTHS = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
 const TR_DAYS = ["Pz","Pt","Sa","Ça","Pe","Cu","Ct"];
 const PALETTE = ["#0F6B5C", "#A63D2F", "#C99A2E", "#3D5A80", "#7B4B94"];
-const CELL = 34, NAME_COL = 152;
+const CELL = 34, NAME_COL = 190;
 
 const now = new Date();
 let year = now.getFullYear();
@@ -334,7 +334,7 @@ function render(){
         <div class="name-cell">
           <div class="name-top">
             <span class="name-text">${esc(h.name)}</span>
-            <button class="icon-btn" data-action="remove" data-id="${h.id}" aria-label="${esc(h.name)} alışkanlığını sil">
+            <button class="icon-btn" data-action="remove" data-id="${h.id}" data-name="${esc(h.name)}" aria-label="${esc(h.name)} alışkanlığını sil">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
             </button>
           </div>
@@ -385,6 +385,8 @@ function render(){
   document.querySelectorAll('[data-action="remove"]').forEach(btn => {
     btn.addEventListener("click", () => {
       const id = btn.dataset.id;
+      const name = btn.dataset.name;
+      if(!confirm(`"${name}" alışkanlığını silmek istediğine emin misin?`)) return;
       saveHabits(loadHabits().filter(h => h.id !== id));
       render();
     });
@@ -397,7 +399,10 @@ function startAdd(){
   cell.innerHTML = `<input class="name-input" id="newHabitInput" placeholder="alışkanlık adı" />`;
   const input = document.getElementById("newHabitInput");
   input.focus();
+  let committed = false;
   function commit(){
+    if(committed) return;
+    committed = true;
     const name = input.value.trim();
     if(name){
       const habits = loadHabits();

@@ -35,13 +35,25 @@
   button{font-family:inherit;cursor:pointer;}
   .mono{font-family:'JetBrains Mono',monospace;}
   .wrap{max-width:720px;margin:0 auto;}
+  .eyebrow-row{display:flex;align-items:center;justify-content:space-between;gap:8px;}
   .eyebrow{font-size:11px;letter-spacing:.14em;color:var(--margin-red);font-weight:700;margin-bottom:6px;}
   h1{font-size:22px;font-weight:800;letter-spacing:.01em;margin:0;text-transform:uppercase;line-height:1.25;}
   .nav-row{display:flex;align-items:center;gap:10px;margin-top:14px;}
   .nav-btn{width:30px;height:30px;border-radius:6px;border:1px solid var(--line);background:var(--card);display:flex;align-items:center;justify-content:center;color:var(--ink);}
-  .nav-btn:focus-visible, .icon-btn:focus-visible, .add-btn:focus-visible, .cell-btn:focus-visible{outline:2px solid #0F6B5C;outline-offset:2px;}
+  .nav-btn:focus-visible, .icon-btn:focus-visible, .add-btn:focus-visible, .cell-btn:focus-visible, .sync-btn:focus-visible{outline:2px solid #0F6B5C;outline-offset:2px;}
   .month-label{font-size:14px;font-weight:700;min-width:132px;text-align:center;}
   .today-btn{width:auto;padding:0 10px;font-size:10px;letter-spacing:.06em;}
+
+  .sync-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:7px;padding:8px 10px;margin-top:12px;font-size:11px;}
+  .sync-status{display:flex;align-items:center;gap:5px;color:var(--ink-soft);}
+  .sync-dot{width:7px;height:7px;border-radius:50%;background:#C3D0CB;flex:0 0 auto;}
+  .sync-dot.on{background:#0F6B5C;}
+  .sync-dot.err{background:var(--margin-red);}
+  .sync-code-input{font-family:'JetBrains Mono',monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--line);border-radius:5px;padding:4px 6px;width:96px;}
+  .sync-btn{border:1px solid var(--line);background:#fff;border-radius:5px;padding:4px 8px;font-size:10.5px;font-weight:600;color:var(--ink);}
+  .sync-btn.primary{background:#0F6B5C;border-color:#0F6B5C;color:#fff;}
+  .sync-hint{width:100%;color:var(--ink-faint);font-size:9.5px;line-height:1.5;margin-top:2px;}
+
   .gridwrap{margin-top:18px;overflow-x:auto;padding-bottom:4px;}
   .grid{border:1px solid var(--line);border-radius:8px;background:var(--card);overflow:hidden;}
   .head-row{display:flex;border-bottom:1.5px solid var(--ink);}
@@ -98,6 +110,15 @@
     </button>
     <button class="nav-btn today-btn mono" id="todayBtn" style="display:none;">BUGÜN</button>
   </div>
+
+  <div class="sync-bar" id="syncBar">
+    <span class="sync-dot" id="syncDot"></span>
+    <span class="sync-status mono" id="syncStatus">yerel mod</span>
+    <input class="sync-code-input mono" id="syncCodeInput" maxlength="8" placeholder="KOD" />
+    <button class="sync-btn" id="syncConnectBtn">bağlan</button>
+    <button class="sync-btn primary" id="syncNewBtn">yeni kod oluştur</button>
+    <div class="sync-hint" id="syncHint">Diğer cihazda aynı kodu girerek bu çizelgeyi senkron edebilirsin.</div>
+  </div>
 </div>
 
 <div class="gridwrap">
@@ -106,7 +127,32 @@
 
 <p class="footer-note mono">HÜCREYE DOKUN → GÜNÜ İŞARETLE · ALT ÇİZGİ, ARDIŞIK SERİYİ GANTT ÇUBUĞU OLARAK GÖSTERİR</p>
 
-<script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getFirestore, doc, getDoc, setDoc, onSnapshot, collection
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// ---- 1) Firebase projenin bilgilerini buraya yapıştır (Firebase Console > Project settings > Your apps) ----
+const firebaseConfig = {
+  apiKey: "AIzaSyCKjtLi_6Fnhcbs_CPk__N5Fw7OpeTbfN8",
+  authDomain: "habits-53a6e.firebaseapp.com",
+  projectId: "habits-53a6e",
+  storageBucket: "habits-53a6e.firebasestorage.app",
+  messagingSenderId: "793254098423",
+  appId: "1:793254098423:web:e0d76a22e9b3fc1d556af2"
+};
+
+let db = null;
+let firebaseReady = false;
+try{
+  if(firebaseConfig.apiKey && firebaseConfig.apiKey.indexOf("BURAYA") === -1){
+    const app = initializeApp(firebaseConfig);
+    db = getFirestore(app);
+    firebaseReady = true;
+  }
+}catch(e){ console.error("Firebase başlatılamadı", e); }
+
 const TR_MONTHS = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
 const TR_DAYS = ["Pz","Pt","Sa","Ça","Pe","Cu","Ct"];
 const PALETTE = ["#0F6B5C", "#A63D2F", "#C99A2E", "#3D5A80", "#7B4B94"];
@@ -115,28 +161,124 @@ const CELL = 34, NAME_COL = 152;
 const now = new Date();
 let year = now.getFullYear();
 let month = now.getMonth();
+let applyingRemote = false;
+let unsubHabits = null;
+let unsubMonth = null;
+let syncCode = localStorage.getItem("habit_sync_code") || "";
 
 function pad(n){ return String(n).padStart(2,"0"); }
 function daysInMonth(y,m){ return new Date(y, m+1, 0).getDate(); }
 function checksKey(y,m){ return `habit_checks_${y}-${pad(m+1)}`; }
+function monthDocId(y,m){ return `${y}-${pad(m+1)}`; }
 
 function loadHabits(){
   try{ return JSON.parse(localStorage.getItem("habit_list") || "[]"); }catch(e){ return []; }
 }
-function saveHabits(list){
+function saveHabitsLocal(list){
   localStorage.setItem("habit_list", JSON.stringify(list));
 }
 function loadChecks(y,m){
   try{ return JSON.parse(localStorage.getItem(checksKey(y,m)) || "{}"); }catch(e){ return {}; }
 }
-function saveChecks(y,m,data){
+function saveChecksLocal(y,m,data){
   localStorage.setItem(checksKey(y,m), JSON.stringify(data));
+}
+
+function genCode(){
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let s = "";
+  for(let i=0;i<6;i++) s += chars[Math.floor(Math.random()*chars.length)];
+  return s;
 }
 
 function esc(s){
   const d = document.createElement("div"); d.textContent = s; return d.innerHTML;
 }
 
+// ---------- cloud sync ----------
+function setSyncStatus(state, text){
+  document.getElementById("syncDot").className = "sync-dot" + (state==="on"?" on":state==="err"?" err":"");
+  document.getElementById("syncStatus").textContent = text;
+}
+
+function stopListeners(){
+  if(unsubHabits) { unsubHabits(); unsubHabits = null; }
+  if(unsubMonth) { unsubMonth(); unsubMonth = null; }
+}
+
+function connectSync(code){
+  if(!firebaseReady){
+    setSyncStatus("err", "firebase yapılandırılmadı");
+    return;
+  }
+  code = (code||"").trim().toUpperCase();
+  if(!code) return;
+  syncCode = code;
+  localStorage.setItem("habit_sync_code", code);
+  document.getElementById("syncCodeInput").value = code;
+  stopListeners();
+  setSyncStatus("on", `bağlı · ${code}`);
+
+  // habits doc
+  const habitsRef = doc(db, "habitTrackers", code);
+  unsubHabits = onSnapshot(habitsRef, (snap) => {
+    applyingRemote = true;
+    if(snap.exists() && snap.data().habits){
+      saveHabitsLocal(snap.data().habits);
+    } else {
+      // remote empty: push whatever we have locally to seed it
+      setDoc(habitsRef, { habits: loadHabits() }, { merge: true }).catch(()=>{});
+    }
+    applyingRemote = false;
+    render();
+  }, (err) => {
+    console.error(err);
+    setSyncStatus("err", "bağlantı hatası");
+  });
+
+  subscribeMonth();
+}
+
+function subscribeMonth(){
+  if(!firebaseReady || !syncCode) return;
+  if(unsubMonth) { unsubMonth(); unsubMonth = null; }
+  const mRef = doc(db, "habitTrackers", syncCode, "months", monthDocId(year, month));
+  unsubMonth = onSnapshot(mRef, (snap) => {
+    applyingRemote = true;
+    if(snap.exists() && snap.data().checks){
+      saveChecksLocal(year, month, snap.data().checks);
+    } else {
+      setDoc(mRef, { checks: loadChecks(year, month) }, { merge: true }).catch(()=>{});
+    }
+    applyingRemote = false;
+    render();
+  }, (err) => {
+    console.error(err);
+    setSyncStatus("err", "bağlantı hatası");
+  });
+}
+
+function pushHabits(list){
+  if(!firebaseReady || !syncCode || applyingRemote) return;
+  const ref = doc(db, "habitTrackers", syncCode);
+  setDoc(ref, { habits: list }, { merge: true }).catch((e)=>console.error(e));
+}
+function pushChecks(y, m, data){
+  if(!firebaseReady || !syncCode || applyingRemote) return;
+  const ref = doc(db, "habitTrackers", syncCode, "months", monthDocId(y,m));
+  setDoc(ref, { checks: data }, { merge: true }).catch((e)=>console.error(e));
+}
+
+function saveHabits(list){
+  saveHabitsLocal(list);
+  pushHabits(list);
+}
+function saveChecks(y,m,data){
+  saveChecksLocal(y,m,data);
+  pushChecks(y,m,data);
+}
+
+// ---------- render ----------
 function render(){
   const dim = daysInMonth(year, month);
   const isCurrentMonth = year === now.getFullYear() && month === now.getMonth();
@@ -172,7 +314,6 @@ function render(){
 
   let html = "";
 
-  // header row
   html += `<div class="head-row"><div class="name-head"><span>ALIŞKANLIK</span></div>`;
   for(let d=1; d<=dim; d++){
     const wd = new Date(year, month, d).getDay();
@@ -222,7 +363,6 @@ function render(){
     });
   }
 
-  // add row
   html += `<div class="add-row"><div class="add-cell">
     <button class="add-btn" id="addBtn">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
@@ -274,16 +414,35 @@ function startAdd(){
 }
 
 document.getElementById("prevBtn").addEventListener("click", () => {
-  month--; if(month<0){ month=11; year--; } render();
+  month--; if(month<0){ month=11; year--; } render(); subscribeMonth();
 });
 document.getElementById("nextBtn").addEventListener("click", () => {
-  month++; if(month>11){ month=0; year++; } render();
+  month++; if(month>11){ month=0; year++; } render(); subscribeMonth();
 });
 document.getElementById("todayBtn").addEventListener("click", () => {
-  year = now.getFullYear(); month = now.getMonth(); render();
+  year = now.getFullYear(); month = now.getMonth(); render(); subscribeMonth();
+});
+
+document.getElementById("syncConnectBtn").addEventListener("click", () => {
+  const v = document.getElementById("syncCodeInput").value;
+  connectSync(v);
+});
+document.getElementById("syncNewBtn").addEventListener("click", () => {
+  const code = genCode();
+  document.getElementById("syncCodeInput").value = code;
+  connectSync(code);
 });
 
 render();
+
+if(!firebaseReady){
+  setSyncStatus("err", "senkron kapalı (firebaseConfig eksik)");
+} else if(syncCode){
+  document.getElementById("syncCodeInput").value = syncCode;
+  connectSync(syncCode);
+} else {
+  setSyncStatus("off", "yerel mod · kod gir ya da oluştur");
+}
 
 // PWA: service worker + install prompt
 if("serviceWorker" in navigator){

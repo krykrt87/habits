@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Alışkanlık Takip Çizelgesi</title>
+<meta name="theme-color" content="#0F6B5C" />
+<meta name="description" content="Gantt çizelgesi tarzında alışkanlık takip uygulaması" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icon-192.png" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --paper:#EAF0EE; --paper-line:#D7E2DE; --line:#C9D6D2;
+    --ink:#1C2B27; --ink-soft:#6B7D77; --ink-faint:#8FA19B;
+    --margin-red:#A63D2F; --gold:#C99A2E; --card:#F5F8F6;
+    --cell:34px; --namecol:152px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    font-family:'Inter',sans-serif;
+    background:var(--paper);
+    background-image:linear-gradient(var(--paper-line) 1px, transparent 1px), linear-gradient(90deg, var(--paper-line) 1px, transparent 1px);
+    background-size:17px 17px;
+    color:var(--ink);
+    min-height:100vh;
+    padding:20px 14px 60px;
+    -webkit-tap-highlight-color:transparent;
+  }
+  button{font-family:inherit;cursor:pointer;}
+  .mono{font-family:'JetBrains Mono',monospace;}
+  .wrap{max-width:720px;margin:0 auto;}
+  .eyebrow-row{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+  .eyebrow{font-size:11px;letter-spacing:.14em;color:var(--margin-red);font-weight:700;margin-bottom:6px;}
+  h1{font-size:22px;font-weight:800;letter-spacing:.01em;margin:0;text-transform:uppercase;line-height:1.25;}
+  .nav-row{display:flex;align-items:center;gap:10px;margin-top:14px;}
+  .nav-btn{width:30px;height:30px;border-radius:6px;border:1px solid var(--line);background:var(--card);display:flex;align-items:center;justify-content:center;color:var(--ink);}
+  .nav-btn:focus-visible, .icon-btn:focus-visible, .add-btn:focus-visible, .cell-btn:focus-visible, .sync-btn:focus-visible{outline:2px solid #0F6B5C;outline-offset:2px;}
+  .month-label{font-size:14px;font-weight:700;min-width:132px;text-align:center;}
+  .today-btn{width:auto;padding:0 10px;font-size:10px;letter-spacing:.06em;}
+
+  .sync-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:7px;padding:8px 10px;margin-top:12px;font-size:11px;}
+  .sync-status{display:flex;align-items:center;gap:5px;color:var(--ink-soft);}
+  .sync-dot{width:7px;height:7px;border-radius:50%;background:#C3D0CB;flex:0 0 auto;}
+  .sync-dot.on{background:#0F6B5C;}
+  .sync-dot.err{background:var(--margin-red);}
+  .sync-code-input{font-family:'JetBrains Mono',monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--line);border-radius:5px;padding:4px 6px;width:96px;}
+  .sync-btn{border:1px solid var(--line);background:#fff;border-radius:5px;padding:4px 8px;font-size:10.5px;font-weight:600;color:var(--ink);}
+  .sync-btn.primary{background:#0F6B5C;border-color:#0F6B5C;color:#fff;}
+  .sync-hint{width:100%;color:var(--ink-faint);font-size:9.5px;line-height:1.5;margin-top:2px;}
+
+  .gridwrap{margin-top:18px;overflow-x:auto;padding-bottom:4px;}
+  .grid{border:1px solid var(--line);border-radius:8px;background:var(--card);overflow:hidden;}
+  .head-row{display:flex;border-bottom:1.5px solid var(--ink);}
+  .name-head{width:var(--namecol);flex:0 0 var(--namecol);position:sticky;left:0;z-index:3;background:var(--card);border-right:1.5px solid var(--ink);display:flex;align-items:flex-end;padding:6px 10px 8px;}
+  .name-head span{font-size:9px;letter-spacing:.1em;color:var(--ink-soft);font-weight:700;}
+  .day-head{width:var(--cell);flex:0 0 var(--cell);text-align:center;padding:6px 0 8px;border-left:1px solid #DCE5E2;}
+  .day-head .wd{font-size:8.5px;color:var(--ink-faint);font-weight:600;}
+  .day-head .num{font-size:11.5px;font-weight:500;}
+  .day-head.today{background:#FBEFE0;}
+  .day-head.today .num{color:var(--margin-red);font-weight:800;}
+  .day-head.weekend{background:#E4ECE9;}
+  .empty-msg{padding:30px 16px;color:var(--ink-soft);font-size:13px;line-height:1.6;}
+  .habit-row{display:flex;border-bottom:1px solid #DCE5E2;}
+  .name-cell{width:var(--namecol);flex:0 0 var(--namecol);position:sticky;left:0;z-index:2;background:var(--card);border-right:1.5px solid var(--ink);padding:8px 8px 8px 10px;display:flex;flex-direction:column;justify-content:center;gap:3px;}
+  .name-top{display:flex;align-items:center;justify-content:space-between;gap:4px;}
+  .name-text{font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .icon-btn{border:none;background:transparent;color:var(--line);flex:0 0 auto;padding:2px;border-radius:4px;display:flex;}
+  .meta-row{display:flex;align-items:center;gap:8px;font-size:9.5px;color:var(--ink-soft);}
+  .streak{display:flex;align-items:center;gap:2px;color:var(--ink-faint);}
+  .streak.active{color:var(--gold);}
+  .days-cells{position:relative;display:flex;}
+  .run-bar{position:absolute;top:7px;bottom:7px;z-index:0;border-radius:3px;}
+  .cell-btn{appearance:none;border:none;background:transparent;width:var(--cell);height:var(--cell);flex:0 0 var(--cell);display:flex;align-items:center;justify-content:center;position:relative;z-index:1;}
+  .cell-btn.today{background:rgba(166,61,47,0.05);}
+  .cell-btn.weekend{background:rgba(0,0,0,0.015);}
+  .box{width:16px;height:16px;border-radius:4px;border:1.6px solid var(--line);display:block;}
+  .add-row{display:flex;align-items:center;}
+  .add-cell{width:var(--namecol);flex:0 0 var(--namecol);position:sticky;left:0;background:var(--card);border-right:1.5px solid var(--ink);padding:8px;}
+  .add-btn{display:flex;align-items:center;gap:5px;border:1px dashed var(--line);border-radius:5px;background:transparent;color:var(--ink-soft);font-size:11.5px;padding:5px 8px;width:100%;}
+  .name-input{width:100%;font-size:12.5px;padding:5px 6px;border:1px solid #0F6B5C;border-radius:5px;outline:none;font-family:inherit;}
+  .footer-note{max-width:720px;margin:14px auto 0;font-size:9.5px;color:var(--ink-faint);letter-spacing:.03em;}
+  .install-banner{max-width:720px;margin:0 auto 14px;display:none;align-items:center;justify-content:space-between;gap:10px;background:#FBEFE0;border:1px solid var(--margin-red);border-radius:8px;padding:10px 12px;font-size:12px;}
+  .install-banner button{background:var(--margin-red);color:#fff;border:none;border-radius:5px;padding:6px 10px;font-size:11px;font-weight:700;}
+  @media (prefers-reduced-motion: reduce){*{transition:none !important;animation:none !important;}}
+</style>
+</head>
+<body>
+
+<div id="installBanner" class="install-banner">
+  <span>Bu uygulamayı ana ekranına ekleyebilirsin.</span>
+  <button id="installBtn">Ekle</button>
+</div>
+
+<div class="wrap">
+  <div class="eyebrow" id="eyebrow">ÇİZELGE</div>
+  <h1>Alışkanlık Takip Çizelgesi</h1>
+  <div class="nav-row">
+    <button class="nav-btn" id="prevBtn" aria-label="Önceki ay">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+    </button>
+    <div class="month-label mono" id="monthLabel"></div>
+    <button class="nav-btn" id="nextBtn" aria-label="Sonraki ay">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+    </button>
+    <button class="nav-btn today-btn mono" id="todayBtn" style="display:none;">BUGÜN</button>
+  </div>
+
+  <div class="sync-bar" id="syncBar">
+    <span class="sync-dot" id="syncDot"></span>
+    <span class="sync-status mono" id="syncStatus">yerel mod</span>
+    <input class="sync-code-input mono" id="syncCodeInput" maxlength="8" placeholder="KOD" />
+    <button class="sync-btn" id="syncConnectBtn">bağlan</button>
+    <button class="sync-btn primary" id="syncNewBtn">yeni kod oluştur</button>
+    <div class="sync-hint" id="syncHint">Diğer cihazda aynı kodu girerek bu çizelgeyi senkron edebilirsin.</div>
+  </div>
+</div>
+
+<div class="gridwrap">
+  <div class="grid" id="grid" style="min-width:calc(var(--namecol) + 31 * var(--cell));"></div>
+</div>
+
+<p class="footer-note mono">HÜCREYE DOKUN → GÜNÜ İŞARETLE · ALT ÇİZGİ, ARDIŞIK SERİYİ GANTT ÇUBUĞU OLARAK GÖSTERİR</p>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getFirestore, doc, getDoc, setDoc, onSnapshot, collection
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// ---- 1) Firebase projenin bilgilerini buraya yapıştır (Firebase Console > Project settings > Your apps) ----
+const firebaseConfig = {
+  apiKey: "BURAYA_apiKey",
+  authDomain: "BURAYA_authDomain",
+  projectId: "BURAYA_projectId",
+  storageBucket: "BURAYA_storageBucket",
+  messagingSenderId: "BURAYA_messagingSenderId",
+  appId: "BURAYA_appId"
+};
+
+let db = null;
+let firebaseReady = false;
+try{
+  if(firebaseConfig.apiKey && firebaseConfig.apiKey.indexOf("BURAYA") === -1){
+    const app = initializeApp(firebaseConfig);
+    db = getFirestore(app);
+    firebaseReady = true;
+  }
+}catch(e){ console.error("Firebase başlatılamadı", e); }
+
+const TR_MONTHS = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
+const TR_DAYS = ["Pz","Pt","Sa","Ça","Pe","Cu","Ct"];
+const PALETTE = ["#0F6B5C", "#A63D2F", "#C99A2E", "#3D5A80", "#7B4B94"];
+const CELL = 34, NAME_COL = 152;
+
+const now = new Date();
+let year = now.getFullYear();
+let month = now.getMonth();
+let applyingRemote = false;
+let unsubHabits = null;
+let unsubMonth = null;
+let syncCode = localStorage.getItem("habit_sync_code") || "";
+
+function pad(n){ return String(n).padStart(2,"0"); }
+function daysInMonth(y,m){ return new Date(y, m+1, 0).getDate(); }
+function checksKey(y,m){ return `habit_checks_${y}-${pad(m+1)}`; }
+function monthDocId(y,m){ return `${y}-${pad(m+1)}`; }
+
+function loadHabits(){
+  try{ return JSON.parse(localStorage.getItem("habit_list") || "[]"); }catch(e){ return []; }
+}
+function saveHabitsLocal(list){
+  localStorage.setItem("habit_list", JSON.stringify(list));
+}
+function loadChecks(y,m){
+  try{ return JSON.parse(localStorage.getItem(checksKey(y,m)) || "{}"); }catch(e){ return {}; }
+}
+function saveChecksLocal(y,m,data){
+  localStorage.setItem(checksKey(y,m), JSON.stringify(data));
+}
+
+function genCode(){
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let s = "";
+  for(let i=0;i<6;i++) s += chars[Math.floor(Math.random()*chars.length)];
+  return s;
+}
+
+function esc(s){
+  const d = document.createElement("div"); d.textContent = s; return d.innerHTML;
+}
+
+// ---------- cloud sync ----------
+function setSyncStatus(state, text){
+  document.getElementById("syncDot").className = "sync-dot" + (state==="on"?" on":state==="err"?" err":"");
+  document.getElementById("syncStatus").textContent = text;
+}
+
+function stopListeners(){
+  if(unsubHabits) { unsubHabits(); unsubHabits = null; }
+  if(unsubMonth) { unsubMonth(); unsubMonth = null; }
+}
+
+function connectSync(code){
+  if(!firebaseReady){
+    setSyncStatus("err", "firebase yapılandırılmadı");
+    return;
+  }
+  code = (code||"").trim().toUpperCase();
+  if(!code) return;
+  syncCode = code;
+  localStorage.setItem("habit_sync_code", code);
+  document.getElementById("syncCodeInput").value = code;
+  stopListeners();
+  setSyncStatus("on", `bağlı · ${code}`);
+
+  // habits doc
+  const habitsRef = doc(db, "habitTrackers", code);
+  unsubHabits = onSnapshot(habitsRef, (snap) => {
+    applyingRemote = true;
+    if(snap.exists() && snap.data().habits){
+      saveHabitsLocal(snap.data().habits);
+    } else {
+      // remote empty: push whatever we have locally to seed it
+      setDoc(habitsRef, { habits: loadHabits() }, { merge: true }).catch(()=>{});
+    }
+    applyingRemote = false;
+    render();
+  }, (err) => {
+    console.error(err);
+    setSyncStatus("err", "bağlantı hatası");
+  });
+
+  subscribeMonth();
+}
+
+function subscribeMonth(){
+  if(!firebaseReady || !syncCode) return;
+  if(unsubMonth) { unsubMonth(); unsubMonth = null; }
+  const mRef = doc(db, "habitTrackers", syncCode, "months", monthDocId(year, month));
+  unsubMonth = onSnapshot(mRef, (snap) => {
+    applyingRemote = true;
+    if(snap.exists() && snap.data().checks){
+      saveChecksLocal(year, month, snap.data().checks);
+    } else {
+      setDoc(mRef, { checks: loadChecks(year, month) }, { merge: true }).catch(()=>{});
+    }
+    applyingRemote = false;
+    render();
+  }, (err) => {
+    console.error(err);
+    setSyncStatus("err", "bağlantı hatası");
+  });
+}
+
+function pushHabits(list){
+  if(!firebaseReady || !syncCode || applyingRemote) return;
+  const ref = doc(db, "habitTrackers", syncCode);
+  setDoc(ref, { habits: list }, { merge: true }).catch((e)=>console.error(e));
+}
+function pushChecks(y, m, data){
+  if(!firebaseReady || !syncCode || applyingRemote) return;
+  const ref = doc(db, "habitTrackers", syncCode, "months", monthDocId(y,m));
+  setDoc(ref, { checks: data }, { merge: true }).catch((e)=>console.error(e));
+}
+
+function saveHabits(list){
+  saveHabitsLocal(list);
+  pushHabits(list);
+}
+function saveChecks(y,m,data){
+  saveChecksLocal(y,m,data);
+  pushChecks(y,m,data);
+}
+
+// ---------- render ----------
+function render(){
+  const dim = daysInMonth(year, month);
+  const isCurrentMonth = year === now.getFullYear() && month === now.getMonth();
+  const upToDay = isCurrentMonth ? now.getDate() : dim;
+  const habits = loadHabits();
+  const checks = loadChecks(year, month);
+
+  document.getElementById("eyebrow").textContent = `ÇİZELGE · REV.${pad(now.getMonth()+1)}${String(now.getFullYear()).slice(2)}`;
+  document.getElementById("monthLabel").textContent = `${TR_MONTHS[month].toUpperCase()} ${year}`;
+  document.getElementById("todayBtn").style.display = isCurrentMonth ? "none" : "flex";
+  document.getElementById("grid").style.minWidth = `calc(${NAME_COL}px + ${dim} * ${CELL}px)`;
+
+  function runsFor(id){
+    const hc = checks[id] || {};
+    const runs = []; let start = null;
+    for(let d=1; d<=dim; d++){
+      if(hc[d]){ if(start===null) start = d; }
+      else if(start!==null){ runs.push([start, d-1]); start = null; }
+    }
+    if(start!==null) runs.push([start, dim]);
+    return runs;
+  }
+  function currentStreak(id){
+    const hc = checks[id] || {}; let s = 0;
+    for(let d=upToDay; d>=1; d--){ if(hc[d]) s++; else break; }
+    return s;
+  }
+  function completion(id){
+    const hc = checks[id] || {}; let c = 0;
+    for(let d=1; d<=upToDay; d++) if(hc[d]) c++;
+    return upToDay>0 ? Math.round((c/upToDay)*100) : 0;
+  }
+
+  let html = "";
+
+  html += `<div class="head-row"><div class="name-head"><span>ALIŞKANLIK</span></div>`;
+  for(let d=1; d<=dim; d++){
+    const wd = new Date(year, month, d).getDay();
+    const weekend = wd===0 || wd===6;
+    const isToday = isCurrentMonth && d===now.getDate();
+    html += `<div class="day-head ${isToday?"today":weekend?"weekend":""}"><div class="wd mono">${TR_DAYS[wd]}</div><div class="num mono">${d}</div></div>`;
+  }
+  html += `</div>`;
+
+  if(habits.length===0){
+    html += `<div class="empty-msg">Henüz alışkanlık eklenmedi. Aşağıdan ilk alışkanlığını ekleyerek çizelgeyi başlat.</div>`;
+  } else {
+    habits.forEach((h) => {
+      const runs = runsFor(h.id);
+      const streak = currentStreak(h.id);
+      const pct = completion(h.id);
+      html += `<div class="habit-row">
+        <div class="name-cell">
+          <div class="name-top">
+            <span class="name-text">${esc(h.name)}</span>
+            <button class="icon-btn" data-action="remove" data-id="${h.id}" aria-label="${esc(h.name)} alışkanlığını sil">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+          </div>
+          <div class="meta-row mono">
+            <span class="streak ${streak>0?"active":""}">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="${streak>0?'#C99A2E':'none'}" stroke="currentColor" stroke-width="2.5"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path></svg>
+              ${streak}
+            </span>
+            <span>${pct}%</span>
+          </div>
+        </div>
+        <div class="days-cells">`;
+      runs.forEach(([s,e]) => {
+        html += `<div class="run-bar" style="left:${(s-1)*CELL+4}px;width:${(e-s+1)*CELL-8}px;background:${h.color}22;border-top:2px solid ${h.color};"></div>`;
+      });
+      for(let d=1; d<=dim; d++){
+        const on = !!(checks[h.id] && checks[h.id][d]);
+        const wd = new Date(year, month, d).getDay();
+        const weekend = wd===0 || wd===6;
+        const isToday = isCurrentMonth && d===now.getDate();
+        html += `<button class="cell-btn ${isToday?"today":weekend?"weekend":""}" data-action="toggle" data-id="${h.id}" data-day="${d}" aria-pressed="${on}" aria-label="${esc(h.name)} — ${d} ${TR_MONTHS[month]}${on?", tamamlandı":", tamamlanmadı"}">
+          <span class="box" style="border-color:${on?h.color:"#C3D0CB"};background:${on?h.color:"transparent"};"></span>
+        </button>`;
+      }
+      html += `</div></div>`;
+    });
+  }
+
+  html += `<div class="add-row"><div class="add-cell">
+    <button class="add-btn" id="addBtn">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+      yeni alışkanlık
+    </button>
+  </div></div>`;
+
+  document.getElementById("grid").innerHTML = html;
+
+  document.querySelectorAll('[data-action="toggle"]').forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.id, day = Number(btn.dataset.day);
+      const c = loadChecks(year, month);
+      if(!c[id]) c[id] = {};
+      if(c[id][day]) delete c[id][day]; else c[id][day] = true;
+      saveChecks(year, month, c);
+      render();
+    });
+  });
+  document.querySelectorAll('[data-action="remove"]').forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.id;
+      saveHabits(loadHabits().filter(h => h.id !== id));
+      render();
+    });
+  });
+  document.getElementById("addBtn").addEventListener("click", startAdd);
+}
+
+function startAdd(){
+  const cell = document.querySelector(".add-cell");
+  cell.innerHTML = `<input class="name-input" id="newHabitInput" placeholder="alışkanlık adı" />`;
+  const input = document.getElementById("newHabitInput");
+  input.focus();
+  function commit(){
+    const name = input.value.trim();
+    if(name){
+      const habits = loadHabits();
+      habits.push({ id: "h_" + Date.now(), name, color: PALETTE[habits.length % PALETTE.length] });
+      saveHabits(habits);
+    }
+    render();
+  }
+  input.addEventListener("keydown", (e) => {
+    if(e.key === "Enter") commit();
+    if(e.key === "Escape") render();
+  });
+  input.addEventListener("blur", commit);
+}
+
+document.getElementById("prevBtn").addEventListener("click", () => {
+  month--; if(month<0){ month=11; year--; } render(); subscribeMonth();
+});
+document.getElementById("nextBtn").addEventListener("click", () => {
+  month++; if(month>11){ month=0; year++; } render(); subscribeMonth();
+});
+document.getElementById("todayBtn").addEventListener("click", () => {
+  year = now.getFullYear(); month = now.getMonth(); render(); subscribeMonth();
+});
+
+document.getElementById("syncConnectBtn").addEventListener("click", () => {
+  const v = document.getElementById("syncCodeInput").value;
+  connectSync(v);
+});
+document.getElementById("syncNewBtn").addEventListener("click", () => {
+  const code = genCode();
+  document.getElementById("syncCodeInput").value = code;
+  connectSync(code);
+});
+
+render();
+
+if(!firebaseReady){
+  setSyncStatus("err", "senkron kapalı (firebaseConfig eksik)");
+} else if(syncCode){
+  document.getElementById("syncCodeInput").value = syncCode;
+  connectSync(syncCode);
+} else {
+  setSyncStatus("off", "yerel mod · kod gir ya da oluştur");
+}
+
+// PWA: service worker + install prompt
+if("serviceWorker" in navigator){
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(()=>{});
+  });
+}
+let deferredPrompt;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById("installBanner").style.display = "flex";
+});
+document.getElementById("installBtn").addEventListener("click", async () => {
+  if(!deferredPrompt) return;
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt = null;
+  document.getElementById("installBanner").style.display = "none";
+});
+window.addEventListener("appinstalled", () => {
+  document.getElementById("installBanner").style.display = "none";
+});
+</script>
+</body>
+</html>
